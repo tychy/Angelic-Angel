@@ -380,3 +380,23 @@ fn parse_header_param(header_value: Option<&String>, param_name: &str) -> Result
         param_name, header
     )))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::decrypt_ece;
+    use crate::{config::WebPushKeys, push::generate_keys};
+
+    #[test]
+    fn saved_subscription_keys_decrypt_web_push() {
+        let keys = generate_keys().unwrap();
+        assert_eq!(keys.public_key.len(), 65);
+        assert_eq!(keys.public_key[0], 4);
+        assert_eq!(keys.private_key.len(), 32);
+        assert_eq!(keys.auth_secret.len(), 16);
+        let encrypted = ece::encrypt(&keys.public_key, &keys.auth_secret, b"notification").unwrap();
+        let saved = toml::to_string_pretty(&keys).unwrap();
+        let loaded: WebPushKeys = toml::from_str(&saved).unwrap();
+        let plaintext = decrypt_ece(&encrypted, &None, &loaded).unwrap();
+        assert_eq!(plaintext, b"notification");
+    }
+}

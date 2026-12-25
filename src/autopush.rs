@@ -463,7 +463,7 @@ pub async fn connect_and_listen(
                         let _ = ws.close(None).await;
 
                         // Generate fresh keys (Firefox: ensureCrypto() on re-subscribe).
-                        let new_keys = push::generate_keys();
+                        let new_keys = push::generate_keys()?;
                         info!("generated new encryption keys");
 
                         let registration = register_new(&new_keys).await?;

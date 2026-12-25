@@ -1,8 +1,6 @@
 use crate::autopush;
 use crate::config::{AutoPushSession, WebPushKeys};
 use crate::error::{Result, AngelicAngelError};
-use p256::SecretKey;
-use rand::RngCore;
 
 /// Holds the result of a push subscription registration.
 #[derive(Clone)]
@@ -16,28 +14,27 @@ pub struct PushSubscription {
 ///
 /// Mirrors Firefox's behavior of always generating new keys on re-subscription
 /// rather than reusing old ones (see PushCrypto.sys.mjs: generateKeys()).
-pub fn generate_keys() -> WebPushKeys {
-    let secret_key = SecretKey::random(&mut rand::rngs::OsRng);
-    let public_key = secret_key.public_key();
-
-    // SEC1 uncompressed form (65 bytes)
-    let public_key_bytes = public_key.to_sec1_bytes().to_vec();
-    // Raw scalar (32 bytes)
-    let private_key_bytes = secret_key.to_bytes().to_vec();
-    // Random auth secret (16 bytes)
-    let mut auth_secret = vec![0u8; 16];
-    rand::rngs::OsRng.fill_bytes(&mut auth_secret);
-
-    WebPushKeys {
-        public_key: public_key_bytes,
-        private_key: private_key_bytes,
-        auth_secret,
+pub fn generate_keys() -> Result<WebPushKeys> {
+    let (pair, auth_secret) = ece::generate_keypair_and_auth_secret()?;
+    let keys = pair.raw_components()?;
+    // OpenSSL omits leading zero bytes. Keep the stored P-256 scalar at 32 bytes.
+    let scalar = keys.private_key();
+    if scalar.is_empty() || scalar.len() > 32 {
+        return Err(ece::Error::InvalidKeyLength.into());
     }
+    let mut private_key = vec![0; 32];
+    private_key[32 - scalar.len()..].copy_from_slice(scalar);
+
+    Ok(WebPushKeys {
+        public_key: keys.public_key().to_vec(),
+        private_key,
+        auth_secret: auth_secret.to_vec(),
+    })
 }
 
 /// Registers with Mozilla AutoPush and returns a complete push subscription.
 pub async fn subscribe() -> Result<PushSubscription> {
-    let keys = generate_keys();
+    let keys = generate_keys()?;
 
     let registration = autopush::register_new(&keys)
         .await

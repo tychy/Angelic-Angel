@@ -18,8 +18,7 @@ pub enum AngelicAngelError {
     Decryption(String),
 
     #[error("ECE error: {0}")]
-    #[allow(dead_code)]
-    Ece(String),
+    Ece(#[from] ece::Error),
 
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),
